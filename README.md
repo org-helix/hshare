@@ -1,4 +1,4 @@
-# hShare
+# hshare
 
 Share your screen between computers on the same network, written in Rust with
 [egui](https://github.com/emilk/egui), in the Helix look shared with
@@ -22,20 +22,20 @@ Grab a package from the [releases](https://github.com/org-helix/hshare/releases)
 | Fedora, openSUSE | `hshare-*.x86_64.rpm` | `sudo dnf install ./hshare-*.x86_64.rpm` |
 | Arch, Manjaro | `hshare-*-x86_64.pkg.tar.zst` | `sudo pacman -U hshare-*-x86_64.pkg.tar.zst` |
 
-Then open **hShare** from the application menu.
+Then open **hshare** from the application menu.
 
 On Wayland (KDE, GNOME, sway, Hyprland...) your desktop asks which screen or window to
-share each time. On X11 without a portal, hShare shares the whole screen.
+share each time. On X11 without a portal, hshare shares the whole screen.
 
 ## Network
 
-hShare uses TCP port 47800 and UDP port 47801 (discovery by code). If a firewall is on,
+hshare uses TCP port 47800 and UDP port 47801 (discovery by code). If a firewall is on,
 open them, for example `sudo ufw allow 47800/tcp && sudo ufw allow 47801/udp`.
 
 When the code isn't found (another subnet, or broadcast blocked), type the device's IP
 address before the code: `192.168.1.20 482913`.
 
-Traffic is not encrypted: use hShare on a network you trust.
+Traffic is not encrypted: use hshare on a network you trust.
 
 ## Build
 

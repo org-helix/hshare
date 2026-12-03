@@ -13,7 +13,7 @@ fn main() -> eframe::Result {
     }
     let options = eframe::NativeOptions {
         viewport: titlebar::viewport(eframe::egui::ViewportBuilder::default())
-            .with_title("hShare")
+            .with_title("hshare")
             .with_app_id("hshare")
             .with_inner_size([1040.0, 640.0])
             .with_min_inner_size([480.0, 420.0])
@@ -23,5 +23,9 @@ fn main() -> eframe::Result {
             )),
         ..Default::default()
     };
-    eframe::run_native("hshare", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
+    eframe::run_native(
+        "hshare",
+        options,
+        Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
+    )
 }

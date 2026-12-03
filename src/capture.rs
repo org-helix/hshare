@@ -37,7 +37,10 @@ impl Slot {
     /// Waits up to `timeout` for a new frame (or a capture error).
     pub fn take(&self, timeout: Duration) -> Option<Result<Frame, String>> {
         let guard = self.frame.lock().unwrap();
-        let (mut guard, _) = self.ready.wait_timeout_while(guard, timeout, |f| f.is_none()).unwrap();
+        let (mut guard, _) = self
+            .ready
+            .wait_timeout_while(guard, timeout, |f| f.is_none())
+            .unwrap();
         guard.take()
     }
 }
@@ -47,8 +50,13 @@ pub fn start(stop: Arc<AtomicBool>) -> Arc<Slot> {
     let slot = Arc::new(Slot::default());
     let out = slot.clone();
     std::thread::spawn(move || {
-        let x11_only = std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some();
-        let result = if x11_only { x11(&out, &stop) } else { portal(&out, &stop) };
+        let x11_only =
+            std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some();
+        let result = if x11_only {
+            x11(&out, &stop)
+        } else {
+            portal(&out, &stop)
+        };
         if let Err(e) = result {
             out.put(Err(e));
         }
@@ -68,7 +76,13 @@ fn x11(slot: &Slot, stop: &AtomicBool) -> Result<(), String> {
             .map_err(|e| e.to_string())?
             .reply()
             .map_err(|e| e.to_string())?;
-        slot.put(Ok(Frame { width: w.into(), height: h.into(), stride: w as usize * 4, bgr: true, data: img.data }));
+        slot.put(Ok(Frame {
+            width: w.into(),
+            height: h.into(),
+            stride: w as usize * 4,
+            bgr: true,
+            data: img.data,
+        }));
         std::thread::sleep(Duration::from_millis(66)); // ~15 fps
     }
     Ok(())
@@ -76,7 +90,7 @@ fn x11(slot: &Slot, stop: &AtomicBool) -> Result<(), String> {
 
 #[cfg(not(feature = "portal"))]
 fn portal(_: &Arc<Slot>, _: &Arc<AtomicBool>) -> Result<(), String> {
-    Err("hShare was built without Wayland capture (the \"portal\" feature)".into())
+    Err("hshare was built without Wayland capture (the \"portal\" feature)".into())
 }
 
 #[cfg(feature = "portal")]
@@ -84,7 +98,10 @@ fn portal(slot: &Arc<Slot>, stop: &Arc<AtomicBool>) -> Result<(), String> {
     use ashpd::desktop::PersistMode;
     use ashpd::desktop::screencast::{CursorMode, Screencast, SelectSourcesOptions, SourceType};
 
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
     // The session must stay alive while streaming: dropping it ends the cast.
     let (_proxy, _session, node, fd) = rt
         .block_on(async {
@@ -100,13 +117,20 @@ fn portal(slot: &Arc<Slot>, stop: &Arc<AtomicBool>) -> Result<(), String> {
                         .set_persist_mode(PersistMode::DoNot),
                 )
                 .await?;
-            let streams = proxy.start(&session, None, Default::default()).await?.response()?;
+            let streams = proxy
+                .start(&session, None, Default::default())
+                .await?
+                .response()?;
             let node = streams.streams().first().map(|s| s.pipe_wire_node_id());
-            let fd = proxy.open_pipe_wire_remote(&session, Default::default()).await?;
+            let fd = proxy
+                .open_pipe_wire_remote(&session, Default::default())
+                .await?;
             Ok::<_, ashpd::Error>((proxy, session, node, fd))
         })
         .map_err(|e| match e {
-            ashpd::Error::Response(_) => crate::i18n::tr("Partage annulé.", "Sharing cancelled.").to_string(),
+            ashpd::Error::Response(_) => {
+                crate::i18n::tr("Partage annulé.", "Sharing cancelled.").to_string()
+            }
             e => e.to_string(),
         })?;
     let node = node.ok_or("the portal returned no stream")?;
@@ -115,7 +139,12 @@ fn portal(slot: &Arc<Slot>, stop: &Arc<AtomicBool>) -> Result<(), String> {
 
 #[cfg(feature = "portal")]
 // The PipeWire callbacks must own what they use.
-fn pipewire_stream(fd: std::os::fd::OwnedFd, node: u32, slot: Arc<Slot>, stop: Arc<AtomicBool>) -> Result<(), pipewire::Error> {
+fn pipewire_stream(
+    fd: std::os::fd::OwnedFd,
+    node: u32,
+    slot: Arc<Slot>,
+    stop: Arc<AtomicBool>,
+) -> Result<(), pipewire::Error> {
     use pipewire as pw;
     use pw::spa;
     use pw::spa::param::video::VideoFormat;
@@ -144,7 +173,9 @@ fn pipewire_stream(fd: std::os::fd::OwnedFd, node: u32, slot: Arc<Slot>, stop: A
             }
         })
         .process(move |stream, info| {
-            let Some(mut buffer) = stream.dequeue_buffer() else { return };
+            let Some(mut buffer) = stream.dequeue_buffer() else {
+                return;
+            };
             let datas = buffer.datas_mut();
             let Some(d) = datas.first_mut() else { return };
             let (size, stride) = (d.chunk().size() as usize, d.chunk().stride());
@@ -153,9 +184,19 @@ fn pipewire_stream(fd: std::os::fd::OwnedFd, node: u32, slot: Arc<Slot>, stop: A
             if w == 0 || size == 0 || bytes.len() < size {
                 return;
             }
-            let stride = if stride > 0 { stride as usize } else { w as usize * 4 };
+            let stride = if stride > 0 {
+                stride as usize
+            } else {
+                w as usize * 4
+            };
             let bgr = matches!(info.format(), VideoFormat::BGRx | VideoFormat::BGRA);
-            slot.put(Ok(Frame { width: w, height: h, stride, bgr, data: bytes[..size].to_vec() }));
+            slot.put(Ok(Frame {
+                width: w,
+                height: h,
+                stride,
+                bgr,
+                data: bytes[..size].to_vec(),
+            }));
         })
         .register()?;
 
@@ -164,22 +205,44 @@ fn pipewire_stream(fd: std::os::fd::OwnedFd, node: u32, slot: Arc<Slot>, stop: A
     let obj = spa::pod::object!(
         spa::utils::SpaTypes::ObjectParamFormat,
         spa::param::ParamType::EnumFormat,
-        spa::pod::property!(spa::param::format::FormatProperties::MediaType, Id, spa::param::format::MediaType::Video),
-        spa::pod::property!(spa::param::format::FormatProperties::MediaSubtype, Id, spa::param::format::MediaSubtype::Raw),
+        spa::pod::property!(
+            spa::param::format::FormatProperties::MediaType,
+            Id,
+            spa::param::format::MediaType::Video
+        ),
+        spa::pod::property!(
+            spa::param::format::FormatProperties::MediaSubtype,
+            Id,
+            spa::param::format::MediaSubtype::Raw
+        ),
         spa::pod::property!(
             spa::param::format::FormatProperties::VideoFormat,
-            Choice, Enum, Id,
-            VideoFormat::BGRx, VideoFormat::BGRx, VideoFormat::BGRA, VideoFormat::RGBx, VideoFormat::RGBA
+            Choice,
+            Enum,
+            Id,
+            VideoFormat::BGRx,
+            VideoFormat::BGRx,
+            VideoFormat::BGRA,
+            VideoFormat::RGBx,
+            VideoFormat::RGBA
         ),
         spa::pod::property!(
             spa::param::format::FormatProperties::VideoSize,
-            Choice, Range, Rectangle,
-            rect(1920, 1080), rect(1, 1), rect(8192, 8192)
+            Choice,
+            Range,
+            Rectangle,
+            rect(1920, 1080),
+            rect(1, 1),
+            rect(8192, 8192)
         ),
         spa::pod::property!(
             spa::param::format::FormatProperties::VideoFramerate,
-            Choice, Range, Fraction,
-            fps(30), fps(0), fps(60)
+            Choice,
+            Range,
+            Fraction,
+            fps(30),
+            fps(0),
+            fps(60)
         ),
     );
     let values: Vec<u8> = spa::pod::serialize::PodSerializer::serialize(
@@ -226,7 +289,11 @@ pub fn encode(f: &Frame) -> Result<Vec<u8>, String> {
         }
     }
     let mut out = Vec::new();
-    let color = if f.bgr { jpeg_encoder::ColorType::Bgra } else { jpeg_encoder::ColorType::Rgba };
+    let color = if f.bgr {
+        jpeg_encoder::ColorType::Bgra
+    } else {
+        jpeg_encoder::ColorType::Rgba
+    };
     jpeg_encoder::Encoder::new(&mut out, 70)
         .encode(&packed, w as u16, h as u16, color)
         .map_err(|e| e.to_string())?;
@@ -245,14 +312,28 @@ mod tests {
         for y in 0..h as usize {
             for x in 0..w as usize {
                 let p = &mut data[y * stride + x * 4..][..4];
-                p.copy_from_slice(if x == 0 && y == 0 { &[255, 0, 0, 0] } else { &[0, 0, 255, 0] });
+                p.copy_from_slice(if x == 0 && y == 0 {
+                    &[255, 0, 0, 0]
+                } else {
+                    &[0, 0, 255, 0]
+                });
             }
         }
-        let jpeg = encode(&Frame { width: w, height: h, stride, bgr: true, data }).unwrap();
+        let jpeg = encode(&Frame {
+            width: w,
+            height: h,
+            stride,
+            bgr: true,
+            data,
+        })
+        .unwrap();
         let mut dec = jpeg_decoder::Decoder::new(&jpeg[..]);
         let rgb = dec.decode().unwrap();
         let info = dec.info().unwrap();
         assert_eq!((info.width, info.height), (4, 2));
-        assert!(rgb[3 * 3] > 150 && rgb[3 * 3 + 2] < 100, "pixel (3,0) should be red");
+        assert!(
+            rgb[3 * 3] > 150 && rgb[3 * 3 + 2] < 100,
+            "pixel (3,0) should be red"
+        );
     }
 }

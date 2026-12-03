@@ -21,7 +21,10 @@ pub fn watch(net: Arc<Net>) {
                     let mut buf = [0u8; 64];
                     let mut last = Instant::now() - Duration::from_secs(1);
                     while let Ok(n) = f.read(&mut buf) {
-                        if n > 0 && buf[..n].iter().any(|&b| b != 0) && last.elapsed() > Duration::from_millis(500) {
+                        if n > 0
+                            && buf[..n].iter().any(|&b| b != 0)
+                            && last.elapsed() > Duration::from_millis(500)
+                        {
                             last = Instant::now();
                             net.send(Event::UsbPressed);
                         }
@@ -35,11 +38,14 @@ pub fn watch(net: Arc<Net>) {
 }
 
 fn find() -> Option<PathBuf> {
-    std::fs::read_dir("/sys/class/hidraw").ok()?.flatten().find_map(|e| {
-        let uevent = std::fs::read_to_string(e.path().join("device/uevent")).ok()?;
-        uevent
-            .lines()
-            .any(|l| l.eq_ignore_ascii_case(HID_ID))
-            .then(|| PathBuf::from("/dev").join(e.file_name()))
-    })
+    std::fs::read_dir("/sys/class/hidraw")
+        .ok()?
+        .flatten()
+        .find_map(|e| {
+            let uevent = std::fs::read_to_string(e.path().join("device/uevent")).ok()?;
+            uevent
+                .lines()
+                .any(|l| l.eq_ignore_ascii_case(HID_ID))
+                .then(|| PathBuf::from("/dev").join(e.file_name()))
+        })
 }

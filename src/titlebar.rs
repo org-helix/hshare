@@ -9,9 +9,8 @@ use crate::app::App;
 use crate::i18n::tr;
 use crate::theme::{self, pal};
 use eframe::egui::{
-    self, Align, CornerRadius, CursorIcon, Id, Layout, Pos2, Rect,
-    ResizeDirection, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, ViewportCommand,
-    pos2, vec2,
+    self, Align, CornerRadius, CursorIcon, Id, Layout, Pos2, Rect, ResizeDirection, RichText,
+    Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, ViewportCommand, pos2, vec2,
 };
 
 pub const HEIGHT: f32 = 44.0;
@@ -66,7 +65,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             }
             ui.add(
                 egui::Label::new(
-                    RichText::new("hShare")
+                    RichText::new("hshare")
                         .family(theme::display())
                         .size(19.0)
                         .color(c.text)

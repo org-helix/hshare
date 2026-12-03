@@ -3,8 +3,8 @@ use crate::net::{self, Event, Net};
 use crate::theme::{self, pal};
 use crate::{tf, titlebar};
 use eframe::egui::{
-    self, CentralPanel, Color32, CornerRadius, Frame, Key, Margin, Panel, RichText,
-    TextureHandle, TextureOptions, Ui, ViewportCommand, vec2,
+    self, CentralPanel, Color32, CornerRadius, Frame, Key, Margin, Panel, RichText, TextureHandle,
+    TextureOptions, Ui, ViewportCommand, vec2,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,7 +24,11 @@ struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { lang: i18n::system_lang(), dark: true, target: String::new() }
+        Self {
+            lang: i18n::system_lang(),
+            dark: true,
+            target: String::new(),
+        }
     }
 }
 
@@ -64,7 +68,10 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let prefs: Prefs = cc.storage.and_then(|s| eframe::get_value(s, PREFS_KEY)).unwrap_or_default();
+        let prefs: Prefs = cc
+            .storage
+            .and_then(|s| eframe::get_value(s, PREFS_KEY))
+            .unwrap_or_default();
         i18n::set_lang(prefs.lang);
         theme::install(&cc.egui_ctx, prefs.dark);
         let ctx = cc.egui_ctx.clone();
@@ -85,20 +92,30 @@ impl App {
     }
 
     fn say(&mut self, text: impl Into<String>, error: bool) {
-        self.status = Some(Status { text: text.into(), error, file: None });
+        self.status = Some(Status {
+            text: text.into(),
+            error,
+            file: None,
+        });
     }
 
     fn handle(&mut self, ctx: &egui::Context, event: Event) {
         match event {
             Event::ViewStarted { peer } => {
-                self.view = Some(View { peer: Some(peer), texture: None });
+                self.view = Some(View {
+                    peer: Some(peer),
+                    texture: None,
+                });
             }
             Event::Frame(img) => {
                 let image = egui::ColorImage::from_rgb([img.width, img.height], &img.rgb);
                 if let Some(view) = &mut self.view {
                     match &mut view.texture {
                         Some(t) => t.set(image, TextureOptions::LINEAR),
-                        None => view.texture = Some(ctx.load_texture("screen", image, TextureOptions::LINEAR)),
+                        None => {
+                            view.texture =
+                                Some(ctx.load_texture("screen", image, TextureOptions::LINEAR))
+                        }
                     }
                 }
             }
@@ -107,13 +124,18 @@ impl App {
                 ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
                 match error {
                     Some(e) => self.say(e, true),
-                    None if !peer.is_empty() => self.say(tf!("{peer} a arrêté le partage.", "{peer} stopped sharing."), false),
+                    None if !peer.is_empty() => self.say(
+                        tf!("{peer} a arrêté le partage.", "{peer} stopped sharing."),
+                        false,
+                    ),
                     None => {}
                 }
             }
             Event::ReverseRequest { peer, reply } => {
                 self.requests.push((peer, reply));
-                ctx.send_viewport_cmd(ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+                ctx.send_viewport_cmd(ViewportCommand::RequestUserAttention(
+                    egui::UserAttentionType::Informational,
+                ));
             }
             Event::CastStarted { peer } => self.cast = Cast::Live(peer),
             Event::CastEnded { error } => {
@@ -124,14 +146,22 @@ impl App {
                 }
             }
             Event::FileReceived { path, from } => {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 self.status = Some(Status {
-                    text: tf!("Fichier reçu de {from} : {name}", "File received from {from}: {name}"),
+                    text: tf!(
+                        "Fichier reçu de {from} : {name}",
+                        "File received from {from}: {name}"
+                    ),
                     error: false,
                     file: Some(path),
                 });
             }
-            Event::FileSent { name, to } => self.say(tf!("{name} envoyé à {to}.", "{name} sent to {to}."), false),
+            Event::FileSent { name, to } => {
+                self.say(tf!("{name} envoyé à {to}.", "{name} sent to {to}."), false)
+            }
             Event::Error(e) => self.say(e, true),
             Event::UsbButton { connected } => self.usb = connected,
             Event::UsbPressed => self.toggle_cast(),
@@ -168,7 +198,10 @@ impl App {
     fn start_reverse(&mut self) {
         if let Some(t) = self.valid_target() {
             self.status = None;
-            self.view = Some(View { peer: None, texture: None });
+            self.view = Some(View {
+                peer: None,
+                texture: None,
+            });
             net::reverse(self.net.clone(), t);
         }
     }
@@ -177,7 +210,10 @@ impl App {
         if let Some(t) = self.valid_target()
             && let Some(path) = rfd::FileDialog::new().pick_file()
         {
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             self.say(tf!("Envoi de {name}…", "Sending {name}…"), false);
             net::send_file(self.net.clone(), t, path);
         }
@@ -192,7 +228,10 @@ impl App {
     pub fn menus(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         ui.menu_button(tr("Affichage", "View"), |ui| {
-            if ui.checkbox(&mut self.dark, tr("Mode sombre", "Dark mode")).changed() {
+            if ui
+                .checkbox(&mut self.dark, tr("Mode sombre", "Dark mode"))
+                .changed()
+            {
                 theme::apply(&ctx, self.dark);
             }
             ui.separator();
@@ -208,8 +247,8 @@ impl App {
         ui.menu_button(tr("Aide", "Help"), |ui| {
             ui.set_max_width(420.0);
             ui.label(theme::muted(tr(
-                "hShare — partage d'écran sur le réseau local",
-                "hShare — screen sharing on the local network",
+                "hshare — partage d'écran sur le réseau local",
+                "hshare — screen sharing on the local network",
             )));
             ui.label(theme::muted(format!("Version {}", env!("CARGO_PKG_VERSION"))));
             ui.separator();
@@ -289,7 +328,10 @@ impl App {
         let c = pal();
         ui.label(theme::title(tr("Recevoir", "Receive")));
         ui.add_space(4.0);
-        ui.label(theme::eyebrow(tr("Code de cet appareil", "This device's code")));
+        ui.label(theme::eyebrow(tr(
+            "Code de cet appareil",
+            "This device's code",
+        )));
         let code = &self.net.code;
         ui.label(
             RichText::new(format!("{} {}", &code[..3], &code[3..]))
@@ -298,11 +340,15 @@ impl App {
                 .color(c.text)
                 .extra_letter_spacing(2.0),
         );
-        ui.label(theme::muted(if self.ip.is_empty() { self.net.name.clone() } else { format!("{} · {}", self.net.name, self.ip) }));
+        ui.label(theme::muted(if self.ip.is_empty() {
+            self.net.name.clone()
+        } else {
+            format!("{} · {}", self.net.name, self.ip)
+        }));
         ui.add_space(8.0);
         ui.label(tr(
-            "Sur l'autre ordinateur, ouvrez hShare et saisissez ce code pour afficher son écran ici.",
-            "On the other computer, open hShare and type this code to show its screen here.",
+            "Sur l'autre ordinateur, ouvrez hshare et saisissez ce code pour afficher son écran ici.",
+            "On the other computer, open hshare and type this code to show its screen here.",
         ));
     }
 
@@ -310,7 +356,10 @@ impl App {
         let c = pal();
         ui.label(theme::title(tr("Partager", "Share")));
         ui.add_space(4.0);
-        ui.label(theme::eyebrow(tr("Code de l'autre appareil", "The other device's code")));
+        ui.label(theme::eyebrow(tr(
+            "Code de l'autre appareil",
+            "The other device's code",
+        )));
         let edit = ui.add(
             egui::TextEdit::singleline(&mut self.target)
                 .hint_text("482 913")
@@ -322,14 +371,19 @@ impl App {
         ui.add_space(8.0);
         match &self.cast {
             Cast::Idle => {
-                if theme::primary_button(ui, tr("Partager mon écran", "Share my screen")).clicked() || enter {
+                if theme::primary_button(ui, tr("Partager mon écran", "Share my screen")).clicked()
+                    || enter
+                {
                     self.start_cast();
                 }
             }
             Cast::Connecting => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(tr("Connexion… choisissez l'écran à partager.", "Connecting… choose the screen to share."));
+                    ui.label(tr(
+                        "Connexion… choisissez l'écran à partager.",
+                        "Connecting… choose the screen to share.",
+                    ));
                 });
                 if theme::ghost_button(ui, tr("Annuler", "Cancel")).clicked() {
                     self.net.casting.store(false, Ordering::SeqCst);
@@ -340,7 +394,13 @@ impl App {
                 ui.horizontal(|ui| {
                     let (dot, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover());
                     ui.painter().circle_filled(dot.center(), 5.0, c.accent);
-                    ui.label(RichText::new(tf!("Votre écran est affiché sur {peer}", "Your screen is shown on {peer}")).color(c.text));
+                    ui.label(
+                        RichText::new(tf!(
+                            "Votre écran est affiché sur {peer}",
+                            "Your screen is shown on {peer}"
+                        ))
+                        .color(c.text),
+                    );
                 });
                 if theme::primary_button(ui, tr("Arrêter le partage", "Stop sharing")).clicked() {
                     self.net.casting.store(false, Ordering::SeqCst);
@@ -348,10 +408,22 @@ impl App {
             }
         }
         ui.horizontal(|ui| {
-            if ui.add(egui::Button::new(tr("Voir son écran", "See their screen")).min_size(vec2(0.0, 32.0))).clicked() {
+            if ui
+                .add(
+                    egui::Button::new(tr("Voir son écran", "See their screen"))
+                        .min_size(vec2(0.0, 32.0)),
+                )
+                .clicked()
+            {
                 self.start_reverse();
             }
-            if ui.add(egui::Button::new(tr("Envoyer un fichier…", "Send a file…")).min_size(vec2(0.0, 32.0))).clicked() {
+            if ui
+                .add(
+                    egui::Button::new(tr("Envoyer un fichier…", "Send a file…"))
+                        .min_size(vec2(0.0, 32.0)),
+                )
+                .clicked()
+            {
                 self.pick_file();
             }
         });
@@ -361,7 +433,8 @@ impl App {
         let ctx = ui.ctx().clone();
         let c = pal();
         let rect = ui.max_rect();
-        ui.painter().rect_filled(rect, CornerRadius::ZERO, Color32::BLACK);
+        ui.painter()
+            .rect_filled(rect, CornerRadius::ZERO, Color32::BLACK);
         let Some(view) = &self.view else { return };
         let peer = view.peer.clone();
         match (&view.texture, &peer) {
@@ -369,10 +442,24 @@ impl App {
                 let size = tex.size_vec2();
                 let scale = (rect.width() / size.x).min(rect.height() / size.y);
                 let img_rect = egui::Rect::from_center_size(rect.center(), size * scale);
-                ui.painter().image(tex.id(), img_rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(
+                    tex.id(),
+                    img_rect,
+                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
             }
             (None, None) => {
-                ui.put(rect, egui::Label::new(RichText::new(tr("En attente de l'accord de l'autre appareil…", "Waiting for the other device to accept…")).color(Color32::WHITE)));
+                ui.put(
+                    rect,
+                    egui::Label::new(
+                        RichText::new(tr(
+                            "En attente de l'accord de l'autre appareil…",
+                            "Waiting for the other device to accept…",
+                        ))
+                        .color(Color32::WHITE),
+                    ),
+                );
             }
             (None, Some(_)) => {
                 ui.put(rect, egui::Spinner::new().size(32.0).color(Color32::WHITE));
@@ -387,7 +474,11 @@ impl App {
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
         }
         // Controls float at the top, hidden in full screen until the pointer comes near.
-        let near_top = ctx.input(|i| i.pointer.hover_pos().is_some_and(|p| p.y < rect.top() + 80.0));
+        let near_top = ctx.input(|i| {
+            i.pointer
+                .hover_pos()
+                .is_some_and(|p| p.y < rect.top() + 80.0)
+        });
         if full && !near_top {
             return;
         }
@@ -395,19 +486,31 @@ impl App {
         egui::Area::new(egui::Id::unique("hshare-view-bar"))
             .fixed_pos(rect.left_top() + vec2(16.0, 16.0))
             .show(&ctx, |ui| {
-                Frame::new().fill(c.panel).corner_radius(CornerRadius::same(12)).inner_margin(Margin::symmetric(12, 6)).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let who = peer.as_deref().unwrap_or("…");
-                        ui.label(RichText::new(tf!("Écran de {who}", "{who}'s screen")).family(theme::medium()).color(c.text));
-                        let label = if full { tr("Quitter le plein écran", "Exit full screen") } else { tr("Plein écran", "Full screen") };
-                        if theme::ghost_button(ui, label).clicked() {
-                            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(!full));
-                        }
-                        if theme::primary_button(ui, tr("Arrêter", "Stop")).clicked() {
-                            stop = true;
-                        }
+                Frame::new()
+                    .fill(c.panel)
+                    .corner_radius(CornerRadius::same(12))
+                    .inner_margin(Margin::symmetric(12, 6))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let who = peer.as_deref().unwrap_or("…");
+                            ui.label(
+                                RichText::new(tf!("Écran de {who}", "{who}'s screen"))
+                                    .family(theme::medium())
+                                    .color(c.text),
+                            );
+                            let label = if full {
+                                tr("Quitter le plein écran", "Exit full screen")
+                            } else {
+                                tr("Plein écran", "Full screen")
+                            };
+                            if theme::ghost_button(ui, label).clicked() {
+                                ctx.send_viewport_cmd(ViewportCommand::Fullscreen(!full));
+                            }
+                            if theme::primary_button(ui, tr("Arrêter", "Stop")).clicked() {
+                                stop = true;
+                            }
+                        });
                     });
-                });
             });
         if stop {
             self.stop_view(&ctx);
@@ -415,12 +518,17 @@ impl App {
     }
 
     fn requests(&mut self, ctx: &egui::Context) {
-        let Some((peer, _)) = self.requests.first() else { return };
+        let Some((peer, _)) = self.requests.first() else {
+            return;
+        };
         let peer = peer.clone();
         let mut answer = None;
         egui::Modal::new(egui::Id::unique("hshare-reverse")).show(ctx, |ui| {
             ui.set_max_width(380.0);
-            ui.label(theme::title(tf!("{peer} veut voir votre écran", "{peer} wants to see your screen")));
+            ui.label(theme::title(tf!(
+                "{peer} veut voir votre écran",
+                "{peer} wants to see your screen"
+            )));
             ui.add_space(4.0);
             ui.label(theme::muted(tr(
                 "Si vous acceptez, choisissez ensuite l'écran ou la fenêtre à montrer.",
@@ -431,7 +539,9 @@ impl App {
                 if theme::primary_button(ui, tr("Autoriser", "Allow")).clicked() {
                     answer = Some(true);
                 }
-                if ui.add(egui::Button::new(tr("Refuser", "Decline")).min_size(vec2(0.0, 36.0))).clicked()
+                if ui
+                    .add(egui::Button::new(tr("Refuser", "Decline")).min_size(vec2(0.0, 36.0)))
+                    .clicked()
                     || ui.input(|i| i.key_pressed(Key::Escape))
                 {
                     answer = Some(false);
@@ -463,7 +573,11 @@ fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 
 impl eframe::App for App {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        let prefs = Prefs { lang: i18n::lang(), dark: self.dark, target: self.target.clone() };
+        let prefs = Prefs {
+            lang: i18n::lang(),
+            dark: self.dark,
+            target: self.target.clone(),
+        };
         eframe::set_value(storage, PREFS_KEY, &prefs);
     }
 

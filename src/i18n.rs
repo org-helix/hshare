@@ -34,7 +34,7 @@ thread_local! {
 }
 
 /// The language to suggest on the first launch: French for a French system or when the
-/// system language is unknown (hShare's default), English for any other language.
+/// system language is unknown (hshare's default), English for any other language.
 pub fn system_lang() -> Lang {
     lang_for_locale(sys_locale::get_locale().as_deref())
 }

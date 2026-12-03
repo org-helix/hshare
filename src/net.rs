@@ -1,4 +1,4 @@
-//! hShare protocol, between two hShare instances on the same network.
+//! hshare protocol, between two hshare instances on the same network.
 //!
 //! Every instance listens on TCP [`PORT`] and answers discovery on UDP [`DISCOVERY_PORT`].
 //! It shows a random 6-digit code: whoever wants to reach it types that code, which
@@ -65,7 +65,10 @@ fn read_msg(r: &mut impl Read) -> io::Result<(u8, Vec<u8>)> {
     r.read_exact(&mut head)?;
     let len = u32::from_be_bytes(head[1..].try_into().unwrap()) as usize;
     if len > MAX_MESSAGE {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "message too large"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "message too large",
+        ));
     }
     let mut buf = vec![0; len];
     r.read_exact(&mut buf)?;
@@ -86,18 +89,38 @@ pub struct Image {
 /// What the network tells the UI.
 pub enum Event {
     /// Someone started casting to us, or the screen we asked for started arriving.
-    ViewStarted { peer: String },
+    ViewStarted {
+        peer: String,
+    },
     Frame(Image),
-    ViewEnded { peer: String, error: Option<String> },
+    ViewEnded {
+        peer: String,
+        error: Option<String>,
+    },
     /// `peer` wants to see our screen; answer on `reply`.
-    ReverseRequest { peer: String, reply: Sender<bool> },
+    ReverseRequest {
+        peer: String,
+        reply: Sender<bool>,
+    },
     /// Our outgoing cast ended (stopped, refused, or failed).
-    CastEnded { error: Option<String> },
-    CastStarted { peer: String },
-    FileReceived { path: PathBuf, from: String },
-    FileSent { name: String, to: String },
+    CastEnded {
+        error: Option<String>,
+    },
+    CastStarted {
+        peer: String,
+    },
+    FileReceived {
+        path: PathBuf,
+        from: String,
+    },
+    FileSent {
+        name: String,
+        to: String,
+    },
     Error(String),
-    UsbButton { connected: bool },
+    UsbButton {
+        connected: bool,
+    },
     UsbPressed,
 }
 
@@ -124,9 +147,14 @@ impl Net {
 }
 
 /// Starts listening. Events reach the UI through the returned receiver; `wake` repaints it.
-pub fn start(wake: impl Fn() + Send + Sync + 'static) -> (Arc<Net>, std::sync::mpsc::Receiver<Event>) {
+pub fn start(
+    wake: impl Fn() + Send + Sync + 'static,
+) -> (Arc<Net>, std::sync::mpsc::Receiver<Event>) {
     // HSHARE_PORT runs a second copy on one machine (for testing).
-    let port = std::env::var("HSHARE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(PORT);
+    let port = std::env::var("HSHARE_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(PORT);
     start_on(port, downloads_dir(), wake)
 }
 
@@ -162,8 +190,8 @@ fn start_on(
             });
         }
         Err(e) => net.send(Event::Error(crate::tf!(
-            "Impossible d'écouter sur le port {port} : {e}. Une autre copie de hShare est-elle ouverte ?",
-            "Cannot listen on port {port}: {e}. Is another hShare already open?"
+            "Impossible d'écouter sur le port {port} : {e}. Une autre copie de hshare est-elle ouverte ?",
+            "Cannot listen on port {port}: {e}. Is another hshare already open?"
         ))),
     }
     // Discovery: a second instance on the same machine (tests) simply can't be found by code.
@@ -177,12 +205,14 @@ fn start_on(
 fn hostname() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .map(|s| s.trim().to_string())
-        .unwrap_or_else(|_| "hShare".into())
+        .unwrap_or_else(|_| "hshare".into())
 }
 
 fn random_code() -> String {
     use std::hash::{BuildHasher, Hasher};
-    let n = std::collections::hash_map::RandomState::new().build_hasher().finish();
+    let n = std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish();
     format!("{:06}", n % 1_000_000)
 }
 
@@ -213,7 +243,9 @@ pub fn parse_target(s: &str) -> Result<(Option<SocketAddr>, String), String> {
             addr = Some(
                 word.parse::<SocketAddr>()
                     .or_else(|_| word.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, PORT)))
-                    .map_err(|_| crate::tf!("Adresse invalide : {word}", "Invalid address: {word}"))?,
+                    .map_err(|_| {
+                        crate::tf!("Adresse invalide : {word}", "Invalid address: {word}")
+                    })?,
             );
         } else {
             code.push_str(word);
@@ -236,7 +268,10 @@ fn discover(code: &str) -> io::Result<(SocketAddr, String)> {
     sock.set_read_timeout(Some(Duration::from_millis(700)))?;
     let mut buf = [0u8; 256];
     for _ in 0..3 {
-        sock.send_to(format!("HSHARE?{code}").as_bytes(), ("255.255.255.255", DISCOVERY_PORT))?;
+        sock.send_to(
+            format!("HSHARE?{code}").as_bytes(),
+            ("255.255.255.255", DISCOVERY_PORT),
+        )?;
         while let Ok((n, from)) = sock.recv_from(&mut buf) {
             let msg = String::from_utf8_lossy(&buf[..n]);
             if let Some((port, name)) = msg.strip_prefix("HSHARE!").and_then(|m| m.split_once(' '))
@@ -261,7 +296,11 @@ fn connect(net: &Net, target: &str, purpose: Purpose) -> io::Result<(TcpStream, 
     };
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(5))?;
     s.set_nodelay(true)?;
-    let hello = Hello { name: net.name.clone(), code, purpose };
+    let hello = Hello {
+        name: net.name.clone(),
+        code,
+        purpose,
+    };
     write_msg(&mut s, HELLO, &serde_json::to_vec(&hello)?)?;
     match read_msg(&mut s)? {
         (ACCEPT, _) => Ok((s, name)),
@@ -275,15 +314,28 @@ fn serve(net: &Net, mut s: TcpStream) -> io::Result<()> {
     s.set_nodelay(true)?;
     s.set_read_timeout(Some(Duration::from_secs(10)))?;
     let (kind, body) = read_msg(&mut s)?;
-    let hello: Hello = if kind == HELLO { serde_json::from_slice(&body)? } else { return Err(err("no hello")) };
+    let hello: Hello = if kind == HELLO {
+        serde_json::from_slice(&body)?
+    } else {
+        return Err(err("no hello"));
+    };
     if hello.code != net.code {
-        return write_msg(&mut s, REJECT, crate::i18n::tr("Code incorrect.", "Wrong code.").as_bytes());
+        return write_msg(
+            &mut s,
+            REJECT,
+            crate::i18n::tr("Code incorrect.", "Wrong code.").as_bytes(),
+        );
     }
     let peer = hello.name;
     match hello.purpose {
         Purpose::Cast => {
             if net.viewing.swap(true, Ordering::SeqCst) {
-                return write_msg(&mut s, REJECT, crate::i18n::tr("L'écran est déjà utilisé.", "The screen is already in use.").as_bytes());
+                return write_msg(
+                    &mut s,
+                    REJECT,
+                    crate::i18n::tr("L'écran est déjà utilisé.", "The screen is already in use.")
+                        .as_bytes(),
+                );
             }
             write_msg(&mut s, ACCEPT, &[])?;
             s.set_read_timeout(Some(Duration::from_secs(15)))?;
@@ -292,15 +344,38 @@ fn serve(net: &Net, mut s: TcpStream) -> io::Result<()> {
         }
         Purpose::Reverse => {
             if net.casting.load(Ordering::SeqCst) {
-                return write_msg(&mut s, REJECT, crate::i18n::tr("Cet écran est déjà partagé.", "This screen is already being shared.").as_bytes());
+                return write_msg(
+                    &mut s,
+                    REJECT,
+                    crate::i18n::tr(
+                        "Cet écran est déjà partagé.",
+                        "This screen is already being shared.",
+                    )
+                    .as_bytes(),
+                );
             }
             let (reply, answer) = channel();
-            net.send(Event::ReverseRequest { peer: peer.clone(), reply });
+            net.send(Event::ReverseRequest {
+                peer: peer.clone(),
+                reply,
+            });
             if answer.recv_timeout(Duration::from_secs(60)) != Ok(true) {
-                return write_msg(&mut s, REJECT, crate::i18n::tr("Demande refusée.", "Request declined.").as_bytes());
+                return write_msg(
+                    &mut s,
+                    REJECT,
+                    crate::i18n::tr("Demande refusée.", "Request declined.").as_bytes(),
+                );
             }
             if net.casting.swap(true, Ordering::SeqCst) {
-                return write_msg(&mut s, REJECT, crate::i18n::tr("Cet écran est déjà partagé.", "This screen is already being shared.").as_bytes());
+                return write_msg(
+                    &mut s,
+                    REJECT,
+                    crate::i18n::tr(
+                        "Cet écran est déjà partagé.",
+                        "This screen is already being shared.",
+                    )
+                    .as_bytes(),
+                );
             }
             write_msg(&mut s, ACCEPT, &[])?;
             stream_screen(net, s, peer);
@@ -310,7 +385,11 @@ fn serve(net: &Net, mut s: TcpStream) -> io::Result<()> {
             write_msg(&mut s, ACCEPT, &[])?;
             s.set_read_timeout(Some(Duration::from_secs(30)))?;
             let (kind, body) = read_msg(&mut s)?;
-            let head: FileHeader = if kind == FILE { serde_json::from_slice(&body)? } else { return Err(err("no file header")) };
+            let head: FileHeader = if kind == FILE {
+                serde_json::from_slice(&body)?
+            } else {
+                return Err(err("no file header"));
+            };
             let path = unique_path(&net.inbox, &head.name);
             let mut out = std::fs::File::create(&path)?;
             let copied = io::copy(&mut (&mut s).take(head.size), &mut out)?;
@@ -355,7 +434,11 @@ fn decode(jpeg: &[u8]) -> Result<Image, String> {
     if info.pixel_format != jpeg_decoder::PixelFormat::RGB24 {
         return Err("unexpected JPEG pixel format".into());
     }
-    Ok(Image { width: info.width.into(), height: info.height.into(), rgb })
+    Ok(Image {
+        width: info.width.into(),
+        height: info.height.into(),
+        rgb,
+    })
 }
 
 /// Captures this screen and sends it on `s` until stopped or disconnected.
@@ -367,7 +450,9 @@ fn stream_screen(net: &Net, mut s: TcpStream, peer: String) {
         if !net.casting.load(Ordering::SeqCst) {
             break None;
         }
-        let Some(frame) = frames.take(Duration::from_millis(250)) else { continue };
+        let Some(frame) = frames.take(Duration::from_millis(250)) else {
+            continue;
+        };
         let jpeg = match frame.and_then(|f| crate::capture::encode(&f)) {
             Ok(j) => j,
             Err(e) => break Some(e),
@@ -377,7 +462,8 @@ fn stream_screen(net: &Net, mut s: TcpStream, peer: String) {
             net.send(Event::CastStarted { peer: peer.clone() });
         }
         if let Err(e) = write_msg(&mut s, FRAME, &jpeg) {
-            break (e.kind() != io::ErrorKind::BrokenPipe && e.kind() != io::ErrorKind::ConnectionReset)
+            break (e.kind() != io::ErrorKind::BrokenPipe
+                && e.kind() != io::ErrorKind::ConnectionReset)
                 .then(|| e.to_string());
         }
     };
@@ -394,7 +480,9 @@ pub fn cast(net: Arc<Net>, target: String) {
         Ok((s, peer)) => stream_screen(&net, s, peer),
         Err(e) => {
             net.casting.store(false, Ordering::SeqCst);
-            net.send(Event::CastEnded { error: Some(e.to_string()) });
+            net.send(Event::CastEnded {
+                error: Some(e.to_string()),
+            });
         }
     });
 }
@@ -411,7 +499,10 @@ pub fn reverse(net: Arc<Net>, target: String) {
             Ok((s, peer)) => view(&net, s, peer),
             Err(e) => {
                 net.viewing.store(false, Ordering::SeqCst);
-                net.send(Event::ViewEnded { peer: String::new(), error: Some(e.to_string()) });
+                net.send(Event::ViewEnded {
+                    peer: String::new(),
+                    error: Some(e.to_string()),
+                });
             }
         }
     });
@@ -423,9 +514,19 @@ pub fn send_file(net: Arc<Net>, target: String, path: PathBuf) {
         let result = (|| {
             let mut file = std::fs::File::open(&path)?;
             let size = file.metadata()?.len();
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "file".into());
             let (mut s, peer) = connect(&net, &target, Purpose::File)?;
-            write_msg(&mut s, FILE, &serde_json::to_vec(&FileHeader { name: name.clone(), size })?)?;
+            write_msg(
+                &mut s,
+                FILE,
+                &serde_json::to_vec(&FileHeader {
+                    name: name.clone(),
+                    size,
+                })?,
+            )?;
             io::copy(&mut file, &mut s)?;
             s.flush()?;
             s.set_read_timeout(Some(Duration::from_secs(30)))?;
@@ -436,7 +537,10 @@ pub fn send_file(net: Arc<Net>, target: String, path: PathBuf) {
         })();
         net.send(match result {
             Ok((name, to)) => Event::FileSent { name, to },
-            Err(e) => Event::Error(crate::tf!("Envoi impossible : {e}", "Could not send the file: {e}")),
+            Err(e) => Event::Error(crate::tf!(
+                "Envoi impossible : {e}",
+                "Could not send the file: {e}"
+            )),
         });
     });
 }
@@ -444,12 +548,19 @@ pub fn send_file(net: Arc<Net>, target: String, path: PathBuf) {
 pub fn downloads_dir() -> PathBuf {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/tmp".into()));
     // XDG_DOWNLOAD_DIR from user-dirs.dirs, e.g. "$HOME/Téléchargements".
-    let xdg = std::fs::read_to_string(home.join(".config/user-dirs.dirs")).ok().and_then(|s| {
-        s.lines()
-            .find_map(|l| l.strip_prefix("XDG_DOWNLOAD_DIR="))
-            .map(|v| v.trim_matches('"').replace("$HOME", &home.to_string_lossy()))
-    });
-    let dir = xdg.map(PathBuf::from).unwrap_or_else(|| home.join("Downloads"));
+    let xdg = std::fs::read_to_string(home.join(".config/user-dirs.dirs"))
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find_map(|l| l.strip_prefix("XDG_DOWNLOAD_DIR="))
+                .map(|v| {
+                    v.trim_matches('"')
+                        .replace("$HOME", &home.to_string_lossy())
+                })
+        });
+    let dir = xdg
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join("Downloads"));
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
@@ -457,8 +568,12 @@ pub fn downloads_dir() -> PathBuf {
 /// `dir/name`, or `dir/name (2).ext`... if taken. Only the base name of `name` is kept,
 /// so a sender cannot write outside `dir`.
 fn unique_path(dir: &Path, name: &str) -> PathBuf {
-    let base = Path::new(name).file_name().map(|n| n.to_string_lossy().into_owned());
-    let base = base.filter(|b| !b.starts_with('.')).unwrap_or_else(|| "file".into());
+    let base = Path::new(name)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned());
+    let base = base
+        .filter(|b| !b.starts_with('.'))
+        .unwrap_or_else(|| "file".into());
     let (stem, ext) = match base.rsplit_once('.') {
         Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
         _ => (base.clone(), String::new()),
@@ -481,7 +596,10 @@ mod tests {
         assert_eq!(parse_target("482913").unwrap(), (None, "482913".into()));
         assert_eq!(parse_target(" 482 913 ").unwrap(), (None, "482913".into()));
         let (a, c) = parse_target("192.168.1.20 482913").unwrap();
-        assert_eq!((a.unwrap().to_string(), c), ("192.168.1.20:47800".into(), "482913".into()));
+        assert_eq!(
+            (a.unwrap().to_string(), c),
+            ("192.168.1.20:47800".into(), "482913".into())
+        );
         let (a, _) = parse_target("127.0.0.1:47810 000001").unwrap();
         assert_eq!(a.unwrap().port(), 47810);
         assert!(parse_target("12345").is_err());
@@ -522,7 +640,11 @@ mod tests {
             _ => panic!("expected FileReceived"),
         }
 
-        let wrong = if a.code == "000000" { "111111" } else { "000000" };
+        let wrong = if a.code == "000000" {
+            "111111"
+        } else {
+            "000000"
+        };
         let e = connect(&b, &format!("127.0.0.1:47870 {wrong}"), Purpose::Cast).unwrap_err();
         assert!(e.to_string().contains("Code"), "{e}");
 
